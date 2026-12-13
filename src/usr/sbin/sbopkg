@@ -5174,6 +5174,13 @@ Do you need to create the parent directories first?
 EOF
 exit 1
 }
+
+# 20261212 bkw: Make the temp dir traversable by non-root users, for
+# SlackBuilds that execute binaries from $PKG or the source dir as the
+# 'nobody' user, e.g. po4a, syncterm, mdcat-bin. It's still not world
+# readable or writable.
+chmod 711 $SBOPKGTMP
+
 STARTQUEUE=$SBOPKGTMP/sbopkg-start-queue
 USERQUEUE_LOCK=$SBOPKGTMP/sbopkg_user_queue.lck
 MISSING_LIST_FILE=$SBOPKGTMP/sbopkg_addall_missing

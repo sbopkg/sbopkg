@@ -1,6 +1,6 @@
 SBOPKG NEWS
 
-sbopkg-devel (2026-10-05 00:27 UTC)
+sbopkg-devel (2026-12-14 01:35 UTC)
     FEATURES
     * Added new option (-W) for file/path search in installed SBo packages
       This will allow people to search for packages containing given file or path.
@@ -24,6 +24,8 @@ sbopkg-devel (2026-10-05 00:27 UTC)
       Reported by Peter Sevens (#104)
     * sbopkg: remove bad continue in sync_repo()
       Patch by Peter Sevens (#105)
+    * sbopkg: Fix directory permission
+      Patch by Urchlay
 
 sbopkg 0.38.3 (2025-02-27 14:07 UTC)
     FEATURES
