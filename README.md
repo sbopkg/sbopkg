@@ -19,7 +19,7 @@ Sbopkg will allow the user to:
 * Batch queue packages for building or building and installing.
 * Load, save, and use sbopkg [queuefiles](https://github.com/sbopkg/sbopkg/wiki/Queuefiles) (.sqf), several of which are included with the package.
 * View the contents of the cache directory (where source code tarballs are stored).
-* View the permanent build log that is optionally maintained to keep a record of the entire compilation process.
+* View the permanent per-build logs that are optionally maintained to keep a record of the entire compilation process of each SlackBuild.
 * Check for an update to sbopkg itself.
 * Download renamed scripts.
 * Blacklist package(s) that you don't want to update.

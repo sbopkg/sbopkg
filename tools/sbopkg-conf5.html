@@ -236,20 +236,22 @@ packages that are built with
 in order to review the builds for historical or troubleshooting
 purposes.
 See
-<B>LOGFILE</B>
+<B>LOGDIR</B>
 
-for the location of this log.
+for the location of these logs.
 <DT><DD>
 The default assignment is:
 <DT><DD>
 KEEPLOG=${KEEPLOG:-YES}
 
-<DT><B>LOGFILE</B>
+<DT><B>LOGDIR</B>
 
 <DD>
 Path.
 <DT><DD>
-This option sets the name for the build log if
+This option sets the directory where sbopkg keeps the permanent build
+logs.  One separate log file is written for every SlackBuild that is
+processed, if
 <B>KEEPLOG</B>
 
 is set to
@@ -258,7 +260,7 @@ is set to
 <DT><DD>
 The default assignment is:
 <DT><DD>
-LOGFILE=${LOGFILE:-/var/log/sbopkg/sbopkg-build-log}
+LOGDIR=${LOGDIR:-/var/log/sbopkg/logs}
 
 <DT><B>MKDIR_PROMPT</B>
 

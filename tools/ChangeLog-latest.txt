@@ -1,6 +1,6 @@
 SBOPKG NEWS
 
-sbopkg-devel (2026-12-14 01:35 UTC)
+sbopkg-devel (2026-12-15 03:28 UTC)
     FEATURES
     * Added new option (-W) for file/path search in installed SBo packages
       This will allow people to search for packages containing given file or path.
@@ -13,6 +13,8 @@ sbopkg-devel (2026-12-14 01:35 UTC)
       Patch by Ioannis Anagnostakis
     * Show which packages list the given package(s) in the REQUIRES= line of their .info file (#114)
       Patch by Ioannis Anagnostakis
+    * sbopkg: Generate log per script alongside with full build
+      sbopkg.conf: Change LogFILE to LOGDIR (default to /var/log/sbopkg/logs)
 
     MODIFICATIONS
     * Fix parsing sources with space

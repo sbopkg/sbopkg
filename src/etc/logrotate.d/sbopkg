@@ -1,6 +1,8 @@
-/var/log/sbopkg/sbopkg-build-log {
+/var/log/sbopkg/logs/*.log {
     monthly
+    rotate 12
     notifempty
     missingok
     compress
+    delaycompress
 }

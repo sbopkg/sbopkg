@@ -115,7 +115,7 @@ config_check() {
     [[ -e $HOME/.sbopkg.conf ]] && . $HOME/.sbopkg.conf
 
     # Some configuration options are obsolete
-    for OBSVAR in SBOPKGTMP; do
+    for OBSVAR in SBOPKGTMP LOGFILE; do
         if [[ ${!OBSVAR} ]]; then
             OBS+="$OBSVAR "
         fi
@@ -135,7 +135,7 @@ EOF
 
     # Some configuration options are mandatory
     for VAR in REPO_ROOT QUEUEDIR SRCDIR REPO_NAME REPO_BRANCH \
-        KEEPLOG CLEANUP LOGFILE DEBUG_UPDATES TMP OUTPUT RSYNCFLAGS \
+        KEEPLOG CLEANUP LOGDIR DEBUG_UPDATES TMP OUTPUT RSYNCFLAGS \
         WGETFLAGS DIFF DIFFOPTS SBOPKG_REPOS_D ALLOW_MULTI BLACKLISTFILE; do
         if [[ -z "${!VAR}" ]]; then
             MISSING+="$VAR "
@@ -160,8 +160,8 @@ EOF
         exit 1
     fi
 
-    if [[ $LOGFILE != /* ]]; then
-        echo "The LOGFILE variable must be set to a full path." 1>&2
+    if [[ $LOGDIR != /* ]]; then
+        echo "The LOGDIR variable must be set to a full path." 1>&2
         exit 1
     fi
 
@@ -276,12 +276,12 @@ dir_init() {
     # Keep DIR_VARS and DI_OUTPUT_LINES in sync where REPO_DIR ~ REPO_ROOT.
 
     DIR_VARS=(
-        $REPO_DIR ${LOGFILE%/*} $QUEUEDIR $SRCDIR $TMP $OUTPUT
+        $REPO_DIR $LOGDIR $QUEUEDIR $SRCDIR $TMP $OUTPUT
     )
 
     DI_OUTPUT_LINES=(
         "REPO_{ROOT,NAME,BRANCH} -> $REPO_ROOT/,$REPO_NAME/,$REPO_BRANCH"
-        "LOGFILE directory -------> ${LOGFILE%/*}"
+        "LOGDIR directory ---------> $LOGDIR"
         "QUEUEDIR ----------------> $QUEUEDIR"
         "SRCDIR ------------------> $SRCDIR"
         "TMP ---------------------> $TMP"
@@ -1421,12 +1421,10 @@ info_item() {
                         if [[ ! -e $OUTPUT/$CURPACKAGE ]]; then
                             continue;
                         fi
-                        install_package $OUTPUT $CURPACKAGE | tee $TMPLOG
+                        install_package $OUTPUT $CURPACKAGE | tee $TMPPKGLOG
                         read -n1 -ep "Press any key to continue: "
-                        if [[ $KEEPLOG ]]; then
-                            cat $TMPLOG >> $LOGFILE
-                        fi
-                        rm $TMPLOG
+                        save_build_log $APP
+                        rm -f $TMPPKGLOG
                         ;;
                 esac
                 ;;
@@ -1582,34 +1580,45 @@ view_cache_dir() {
 }
 
 view_perm_log() {
-    # This function displays the contents of the permanent build log,
-    # which is kept if KEEPLOG is set to YES in the config file.
+    # This function lets the user browse the permanent per-build logs kept
+    # in $LOGDIR (when KEEPLOG is set to YES in the config file), view one
+    # of them, and optionally delete it.
 
-    local VAR_NOTICE HEIGHT
+    local LOGMENU=$SBOPKGTMP/sbopkg_perm_log_menu
+    local LOGCHOICE=$SBOPKGTMP/sbopkg_perm_log_choice
+    local PICKED LOG
 
     if [[ ! $KEEPLOG ]]; then
         dialog --title "NOTICE" --msgbox "$(crunch "To use this feature, \
             please make sure KEEPLOG is set to YES in the configuration \
             file.")"  10 30
         return 0
-    else
-        if [[ ! -e $LOGFILE ]]; then
-            dialog --title "NOTICE" --msgbox "$(crunch "No permanent log \
-                found.")" 5 30
+    fi
+    rm -f $LOGMENU $LOGCHOICE
+    for LOG in $(ls -1t $LOGDIR/*.log 2>/dev/null); do
+        echo "\"$(basename $LOG)\" \"\"" >> $LOGMENU
+    done
+    if [[ ! -e $LOGMENU ]]; then
+        dialog --title "NOTICE" --msgbox "$(crunch "No permanent build \
+            logs found.")" 5 30
         return 0
-        else
-            dialog --title "Displaying $LOGFILE" --textbox $LOGFILE 0 0
-            dialog --title "Keep Log?" --yes-label "Keep" \
-                --no-label "Delete" --yesno "$(crunch "Would you like to \
-                keep the permanent build log $LOGFILE?")" 6 50
-            if [[ $? == 1 ]]; then
-                rm -f $LOGFILE
-                dialog --title "Done" --msgbox \
-                    "The build log has been deleted." 8 30
-                continue
-            fi
+    fi
+    dialog --visit-items --title "Build Logs" --menu \
+        "Please select a build log to view." 0 60 0 --file $LOGMENU \
+        2> $LOGCHOICE
+    if [[ $? == 0 ]]; then
+        PICKED=$(< $LOGCHOICE)
+        dialog --title "Displaying $PICKED" --textbox $LOGDIR/$PICKED 0 0
+        dialog --title "Keep Log?" --yes-label "Keep" \
+            --no-label "Delete" --yesno "$(crunch "Would you like to \
+            keep the build log $PICKED?")" 6 60
+        if [[ $? == 1 ]]; then
+            rm -f $LOGDIR/$PICKED
+            dialog --title "Done" --msgbox \
+                "The build log has been deleted." 8 30
         fi
     fi
+    rm -f $LOGMENU $LOGCHOICE
 }
 
 empty_queue() {
@@ -3558,8 +3567,8 @@ error_read() {
     # Useful in all those places where the CLI version of sbopkg asks the user
     # what to do on build errors.
     #
-    # The automatic answer is printed to stdout, to record it in the permanent
-    # build log.
+    # The automatic answer is printed to stdout, to record it in the build
+    # log of the package being processed.
 
     local NOTE="(as specified with '-e')"
 
@@ -3646,8 +3655,8 @@ process_package() {
             RETVAL=0
             break
         else
-            echo "  Error occurred with build.  Please check the log." \
-                >> $TMPSUMMARYLOG
+            echo "  Error occurred with build.  Please check the log." |
+                tee -a $TMPSUMMARYLOG >> $TMPPKGLOG
             echo
             echo "$PKGNAME:"
             echo "Would you like to continue processing the rest of the"
@@ -4050,11 +4059,11 @@ check_asc() {
     local CATEGORY=$(echo $CHKPKG | cut -d/ -f2)
     local REPLY
 
-    echo -n "  Checking GPG for $GPGNAME.tar.gz ... " >> $TMPLOG
+    echo -n "  Checking GPG for $GPGNAME.tar.gz ... " >> $TMPPRELOG
     if ! gpg --verify $CHKPKG.tar.gz.asc > /dev/null 2>&1; then
-        echo "GPG check FAILED!" | tee -a $TMPLOG
+        echo "GPG check FAILED!" | tee -a $TMPPRELOG
         if [[ ! -e $CHKPKG.tar.gz && ! -e $CHKPKG.tar.gz.asc ]]; then
-            echo "  No tarball or .asc file found." | tee -a $TMPLOG
+            echo "  No tarball or .asc file found." | tee -a $TMPPRELOG
         fi
         while :; do
             cat << EOF
@@ -4069,18 +4078,18 @@ EOF
             case $REPLY in
                 Y|y)
                     echo "  Keeping $GPGNAME directory and tarball." |
-                        tee -a $TMPLOG
+                        tee -a $TMPPRELOG
                     return 0
                     ;;
                 N|n)
                     echo "  Deleting $GPGNAME directory and tarball." |
-                        tee -a $TMPLOG
+                        tee -a $TMPPRELOG
                     rm -rf $PKGPATH; rm $PKGPATH.*
                     return 1
                     ;;
                 A|a)
                     echo "  Aborting the build process." |
-                        tee -a $TMPLOG
+                        tee -a $TMPPRELOG
                     return 1
                     ;;
                 *)
@@ -4089,7 +4098,7 @@ EOF
             esac
         done
     else
-        echo "OK" >> $TMPLOG
+        echo "OK" >> $TMPPRELOG
     fi
     tar -C ./$CATEGORY -zxof $CHKPKG.tar.gz
     return 0
@@ -4109,8 +4118,46 @@ log_queuetype() {
     fi
 }
 
+save_build_log() {
+    # This function writes the permanent build log for a single SlackBuild.
+    # One log file per processed script is kept in $LOGDIR, instead of a
+    # single cumulative build log.
+    # $1 = the name of the package/script that was processed
+
+    local APP=$1
+    local PRELOG=$SBOPKGTMP/sbopkg-prelog-$APP
+
+    if [[ ! $KEEPLOG ]]; then
+        rm -f $PRELOG
+        return 0
+    fi
+
+    {
+        echo "###########################################"
+        echo " Build log for $APP"
+        echo " Using the $REPO_DESC"
+        case $QUEUETYPE in
+            install )
+                echo " Queue process: Download, build, and install" ;;
+            build )
+                echo " Queue process: Download and build" ;;
+            download )
+                echo " Queue process: Download only" ;;
+        esac
+        echo " Completed: $(date)"
+        echo "###########################################"
+        echo
+        if [[ -e $PRELOG ]]; then
+            cat $PRELOG
+            echo
+        fi
+        cat $TMPPKGLOG 2>/dev/null
+    } > $LOGDIR/$APP-$(date +%Y%m%d-%H%M%S).log
+    rm -f $PRELOG
+}
+
 process_queue() {
-    local QUEUETYPE=$1 # download|build|install
+    QUEUETYPE=$1 # download|build|install
     local CHKBUILD REPLY
 
     # Checks if sandbox is requested and installed which can be used for
@@ -4128,7 +4175,8 @@ process_queue() {
 
     # The first (and largest) of three sections in this function is a precheck
     # section.
-    rm -f $TMPLOG $TMPBUILDLOG $TMPSUMMARYLOG $FINALQUEUE
+    rm -f $TMPLOG $TMPSUMMARYLOG $FINALQUEUE $TMPPKGLOG
+    rm -f $SBOPKGTMP/sbopkg-prelog-*
     # Start the precheck
     echo >> $TMPLOG
     echo "###########################################" >> $TMPLOG
@@ -4143,51 +4191,60 @@ process_queue() {
     echo >> $TMPLOG
     for CHKBUILD in $(< $STARTQUEUE); do
         unset PKG PKGPATH PKGNAME VERSION BUILD PICKFILE FILE
-        echo "$CHKBUILD:" >> $TMPLOG
+        # Each package's precheck section is also kept in its own file,
+        # to be included in its permanent per-build log.
+        TMPPRELOG=$SBOPKGTMP/sbopkg-prelog-$CHKBUILD
+        rm -f $TMPPRELOG
+        echo "$CHKBUILD:" >> $TMPPRELOG
         if ! search_package $CHKBUILD; then
-            echo "$CHKBUILD not found!" >> $TMPLOG
-            echo >> $TMPLOG
+            echo "$CHKBUILD not found!" >> $TMPPRELOG
+            echo >> $TMPPRELOG
+            cat $TMPPRELOG >> $TMPLOG
+            rm -f $TMPPRELOG
             continue
         else
             echo $CHKBUILD >> $FINALQUEUE
         fi
         if [[ ! -z $REPO_GPG ]]; then
             if ! check_asc $PKGPATH; then
+                rm -f $TMPPRELOG
                 return 0
             fi
         else
-            echo -n "  GPG checks not supported for the " >> $TMPLOG
-            echo "$REPO_NAME repository." >> $TMPLOG
+            echo -n "  GPG checks not supported for the " >> $TMPPRELOG
+            echo "$REPO_NAME repository." >> $TMPPRELOG
         fi
         if ! pick_file info $PKGPATH $CHKBUILD; then
             rm -f $PKGPATH/$CHKBUILD*.build
+            rm -f $TMPPRELOG
             return 0
         else
             read_info $PKGPATH/$CHKBUILD.info.build
-            echo "  Using $PICKFILE .info file" >> $TMPLOG-files
+            echo "  Using $PICKFILE .info file" >> $TMPPRELOG
         fi
         if ! pick_file SlackBuild $PKGPATH $CHKBUILD; then
             rm -f $PKGPATH/$CHKBUILD*.build
+            rm -f $TMPPRELOG
             return 0
         else
             unset BUILD
             eval $(grep -m1 "^BUILD" $PKGPATH/$CHKBUILD.SlackBuild.build)
-            echo "  Using $PICKFILE SlackBuild file" >> $TMPLOG-files
+            echo "  Using $PICKFILE SlackBuild file" >> $TMPPRELOG
         fi
-        echo "  Processing $CHKBUILD $VERSION-$BUILD" >> $TMPLOG
-        cat $TMPLOG-files >> $TMPLOG
-        rm $TMPLOG-files
+        echo "  Processing $CHKBUILD $VERSION-$BUILD" >> $TMPPRELOG
         if ! use_options $PKGPATH $CHKBUILD; then
             rm -f $PKGPATH/$CHKBUILD.{info,SlackBuild}.build
             rm -f $PKGPATH/options.build
+            rm -f $TMPPRELOG
             return 0
         fi
         if [[ $BUILDOPTIONS ]]; then
-            echo "  Build options: $BUILDOPTIONS" >> $TMPLOG
+            echo "  Build options: $BUILDOPTIONS" >> $TMPPRELOG
         else
-            echo "  No build options selected." >> $TMPLOG
+            echo "  No build options selected." >> $TMPPRELOG
         fi
-        echo >> $TMPLOG
+        echo >> $TMPPRELOG
+        cat $TMPPRELOG >> $TMPLOG
     done
     echo "+++++++++++++++++++++++++++++++++++++++++++" >> $TMPLOG
     if [[ ! -e $FINALQUEUE ]]; then
@@ -4233,9 +4290,6 @@ process_queue() {
         fi
         echo
     fi
-    if [[ $KEEPLOG ]]; then
-        cat $TMPLOG >> $LOGFILE
-    fi
     rm $TMPLOG
 
     # Okay, precheck done, now start the actual queue processing (download,
@@ -4246,54 +4300,56 @@ process_queue() {
             echo "$PKGBUILD not found!" >> $TMPLOG
             continue
         fi
+        # Each SlackBuild gets its own temporary build log, which is saved
+        # as a separate permanent log file when KEEPLOG is enabled.
+        > $TMPPKGLOG
         read_info $PKGPATH/$PKGBUILD.info.build --check_buildable
         if [[ $? != 0 ]]; then
-            echo >> $TMPSUMMARYLOG
-            echo "$PKGBUILD:" >> $TMPSUMMARYLOG
-            echo "  Marked as UNSUPPORTED/UNTESTED. Skipping." \
-                >> $TMPSUMMARYLOG
+            echo | tee -a $TMPSUMMARYLOG >> $TMPPKGLOG
+            echo "$PKGBUILD:" | tee -a $TMPSUMMARYLOG >> $TMPPKGLOG
+            echo "  Marked as UNSUPPORTED/UNTESTED. Skipping." |
+                tee -a $TMPSUMMARYLOG >> $TMPPKGLOG
             rm -f $PKGPATH/$PKGBUILD.{info,SlackBuild}.build
             rm -f $PKGPATH/$PKGBUILD/options.build
+            save_build_log $PKGBUILD
             continue
         fi
         # We test for the lockfile because it may be removed in
         # process_package() when we call that
         if [[ -f $SBOPKGTMP/sbopkg_build.lck ]]; then
             set -o pipefail
-            process_package $PKGPATH $PKGBUILD 2>&1 | tee -a $TMPBUILDLOG
+            process_package $PKGPATH $PKGBUILD 2>&1 | tee -a $TMPPKGLOG
             case $? in
                 0 ) ;;
-                1 ) continue ;;
-                * ) break ;;
+                1 ) save_build_log $PKGBUILD; continue ;;
+                * ) save_build_log $PKGBUILD; break ;;
             esac
             set +o pipefail
             echo "Done building package for $PKGBUILD."
             cd $SB_OUTPUT
             NEWPACKAGE=$(ls -1t *.t?z | head -n1)
-            echo "  Building package $NEWPACKAGE ... OK" >> $TMPSUMMARYLOG
+            echo "  Building package $NEWPACKAGE ... OK" |
+                tee -a $TMPSUMMARYLOG >> $TMPPKGLOG
             echo "Built package: $NEWPACKAGE"
             if [[ -f $NEWPACKAGE ]]; then
                 mv $NEWPACKAGE $OUTPUT
                 if [[ $QUEUETYPE == "install" ]]; then
                     install_package $OUTPUT $NEWPACKAGE
-                    echo "  Installing package $NEWPACKAGE ... OK" >> \
-                        $TMPSUMMARYLOG
+                    echo "  Installing package $NEWPACKAGE ... OK" |
+                        tee -a $TMPSUMMARYLOG >> $TMPPKGLOG
                 fi
             fi
         else
-            echo >> $TMPSUMMARYLOG
-            echo "$PKGBUILD:" >> $TMPSUMMARYLOG
-            echo "  Not processed - queue aborted." >> $TMPSUMMARYLOG
-            echo >> $TMPSUMMARYLOG
+            echo | tee -a $TMPSUMMARYLOG >> $TMPPKGLOG
+            echo "$PKGBUILD:" | tee -a $TMPSUMMARYLOG >> $TMPPKGLOG
+            echo "  Not processed - queue aborted." |
+                tee -a $TMPSUMMARYLOG >> $TMPPKGLOG
         fi
+        save_build_log $PKGBUILD
     done
 
     # Done with the main work - now handle some logging and user interaction.
-    if [[ $KEEPLOG ]]; then
-        cat $TMPBUILDLOG >> $LOGFILE 2>/dev/null
-        rm -f $TMPBUILDLOG
-    fi
-    rm -f $SBOPKGTMP/sbopkg_build.lck
+    rm -f $SBOPKGTMP/sbopkg_build.lck $TMPPKGLOG
     echo >> $TMPLOG
     echo "+++++++++++++++++++++++++++++++++++++++++++" >> $TMPLOG
     echo "SUMMARY LOG" >> $TMPLOG
@@ -4313,7 +4369,7 @@ process_queue() {
         read -n1 -ep "Press any key to continue: "
     fi
     if [[ $KEEPLOG ]]; then
-        cat $TMPLOG >> $LOGFILE
+        cat $TMPLOG >> $LOGDIR/queue-summary-$(date +%Y%m%d-%H%M%S).log
     fi
     rm $TMPLOG
     if [[ -f $TMPQUEUE ]]; then
@@ -4328,6 +4384,7 @@ process_queue() {
     fi
     rm -f $SBOPKGTMP/sbopkg-ans-queue
     rm -f $FINALQUEUE
+    rm -f $SBOPKGTMP/sbopkg-prelog-*
 }
 
 start_dialog_queue() {
@@ -4522,7 +4579,7 @@ utilities_menu() {
             "\nChoose one of the following or press <Back> to go back.\n" \
             14 69 6 \
             "Cache" "View the contents of the cache directory" \
-            "Log" "View the permanent build log" \
+            "Log" "View the permanent per-build logs" \
             "Repository" "Select repository [ $REPO_NAME ($REPO_BRANCH) ]" \
             "Latest" "Check for an update to sbopkg"  \
             "Uninstalled packages" "View uninstalled packages" \
@@ -4918,7 +4975,7 @@ unset REPO_LINK       # Active branch's fetch link
 unset REPO_DIR        # Active branch's directory
 unset REPO_GPG        # Active branch's GPG checking
 unset CLEANUP         # If set, delete the sources & c. after the build
-unset KEEPLOG         # If set, keep a permanent build log
+unset KEEPLOG         # If set, keep permanent per-build logs
 unset ALLOW_MULTI     # If set, allow more that one instance of sbopkg running
 unset BUILDLIST       # List of packages to build/install (from CLI)
 unset PIDFILE         # PID
@@ -5190,8 +5247,11 @@ TMPQUEUE=$SBOPKGTMP/sbopkg-tmp-queue
 FINALQUEUE=$SBOPKGTMP/sbopkg-final-queue
 SB_OUTPUT=$SBOPKGTMP/sbopkg-sbooutputdir
 SBOPKGOUTPUT=$SBOPKGTMP/sbopkg_output
-TMPBUILDLOG=$SBOPKGTMP/sbopkg-tmp-buildlog
+TMPPKGLOG=$SBOPKGTMP/sbopkg-tmp-pkglog
 TMPSUMMARYLOG=$SBOPKGTMP/sbopkg-tmp-summarylog
+# Per-package precheck log target; process_queue() points this at the
+# precheck log of the package currently being processed.
+TMPPRELOG=$TMPLOG
 
 # Change $REPO_BRANCH (and optionally REPO_NAME) if set manually using cli -v
 if [[ $VERSION ]]; then

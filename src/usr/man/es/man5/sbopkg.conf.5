@@ -185,25 +185,26 @@ de todos los paquetes que son construidos con
 .B sbopkg
 para volver a ver el historial de las construcciones o para la solucionar problemas.
 Ver
-.B LOGFILE
-para la localizar de este bitácora.
+.B LOGDIR
+para la localizar de estos bitácoras.
 .IP
 La tarea por defecto es:
 .IP
 \fCKEEPLOG=${KEEPLOG:-YES}\fP
 .\"---------------------------------------------------------------------
 .TP
-.B LOGFILE
+.B LOGDIR
 Ruta.
 .IP
-Esta opción establece el nombre de la bitácora (log) de construcción si
+Esta opción establece el directorio donde sbopkg guarda las bitácoras (logs) de construcción.
+Se escribe un archivo separado por cada SlackBuild procesado, si
 .B KEEPLOG
 esta establecido como
 .BR YES .
 .IP
 La configuración por defecto es:
 .IP
-\fCLOGFILE=${LOGFILE:-/var/log/sbopkg/sbopkg-build-log}\fP
+\fCLOGDIR=${LOGDIR:-/var/log/sbopkg/logs}\fP
 .\"---------------------------------------------------------------------
 .TP
 .B MKDIR_PROMPT

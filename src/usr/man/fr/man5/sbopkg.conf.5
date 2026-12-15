@@ -188,25 +188,27 @@ des paquets qui sont construits avec
 pour pouvoir revoir les compilations pour mémoire ou pour d'éventuelles
 erreurs.
 Voir
-.B LOGFILE
-pour l'emplacement de ce journal.
+.B LOGDIR
+pour l'emplacement de ces journaux.
 .IP
 La valeur par défaut est\ : 
 .IP
 \fCxxxKEEPLOGxxx\fP
 .\"---------------------------------------------------------------------
 .TP
-.B LOGFILE
+.B LOGDIR
 Chemin.
 .IP
-Cette option définit l'emplacement du journal de compilation si l'option
+Cette option définit le répertoire où sont conservés les journaux de
+compilation.  Un fichier de journal séparé est écrit pour chaque
+SlackBuild traité, si l'option
 .B KEEPLOG
 vaut
 .BR YES .
 .IP
 La valeur par défaut est\ : 
 .IP
-\fCxxxLOGFILExxx\fP
+\fCxxxLOGDIRxxx\fP
 .\"---------------------------------------------------------------------
 .TP
 .B MKDIR_PROMPT

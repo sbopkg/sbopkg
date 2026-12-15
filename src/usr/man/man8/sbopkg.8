@@ -79,7 +79,7 @@ The main menu also allows the user to view the SBo
 .IR ChangeLog ,
 check for potential updates to SBo packages, display the contents of the
 local cache directory where source tarballs are saved, display the
-permanent build log, and browse or search the local copy of the SBo
+permanent per-build logs, and browse or search the local copy of the SBo
 repository.
 Once the browse function is chosen, the user can select the category of
 software to view.
@@ -118,13 +118,14 @@ Finally, if
 .B KEEPLOG
 is set to
 .B YES
-in a configuration file, a permanent log of the build process is saved.
+in a configuration file, a separate permanent log is saved for every
+SlackBuild processed.
 See
 .BR sbopkg.conf (5)
 under
 .B KEEPLOG
 and
-.B LOGFILE
+.B LOGDIR
 for details.
 .PP
 Alternatively,

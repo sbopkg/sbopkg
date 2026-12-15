@@ -182,25 +182,27 @@ packages that are built with
 in order to review the builds for historical or troubleshooting
 purposes.
 See
-.B LOGFILE
-for the location of this log.
+.B LOGDIR
+for the location of these logs.
 .IP
 The default assignment is:
 .IP
 \fCxxxKEEPLOGxxx\fP
 .\"---------------------------------------------------------------------
 .TP
-.B LOGFILE
+.B LOGDIR
 Path.
 .IP
-This option sets the name for the build log if
+This option sets the directory where sbopkg keeps the permanent build
+logs.  One separate log file is written for every SlackBuild that is
+processed, if
 .B KEEPLOG
 is set to
 .BR YES .
 .IP
 The default assignment is:
 .IP
-\fCxxxLOGFILExxx\fP
+\fCxxxLOGDIRxxx\fP
 .\"---------------------------------------------------------------------
 .TP
 .B MKDIR_PROMPT

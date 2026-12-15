@@ -5,6 +5,9 @@ sbopkg 0.38.3 (2025-02-27 14:25 UTC)
     * Added new option (-n) to download rename file from upstream directly
       This will allow people to get the latest renamed scripts in SBo without waiting
       for next release of sbopkg.
+    * sbopkg: Write one permanent build log per SlackBuild processed instead
+      of a single cumulative build log. LOGFILE replaced by LOGDIR (default
+      /var/log/sbopkg/logs)
 
     MODIFICATIONS
         * Update renames up to latest public update
